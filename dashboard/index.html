@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Field Monitor — Command</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Segoe UI',system-ui,sans-serif;background:#0d1117;color:#c9d1d9;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+
+/* ── Header ── */
+#hdr{display:flex;align-items:center;gap:12px;padding:8px 16px;background:#161b22;border-bottom:1px solid #30363d;flex-shrink:0}
+#hdr h1{font-size:14px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#58a6ff}
+#hdr h1 span{color:#3fb950}
+.sep{width:1px;height:20px;background:#30363d}
+#mission-sel{background:#21262d;border:1px solid #30363d;color:#c9d1d9;padding:4px 8px;border-radius:6px;font-size:13px;cursor:pointer}
+#btn-new-mission{background:#238636;border:none;color:#fff;padding:5px 12px;border-radius:6px;font-size:12px;cursor:pointer;font-weight:600}
+#btn-new-mission:hover{background:#2ea043}
+#ws-status{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:12px}
+.dot{width:8px;height:8px;border-radius:50%;background:#f85149}
+.dot.live{background:#3fb950;box-shadow:0 0 6px #3fb950}
+
+/* ── Layout ── */
+#body{display:flex;flex:1;overflow:hidden}
+#sidebar{width:300px;background:#161b22;border-right:1px solid #30363d;display:flex;flex-direction:column;overflow:hidden;flex-shrink:0}
+#map{flex:1}
+
+/* ── Sidebar sections ── */
+.section{border-bottom:1px solid #30363d;padding:10px 12px}
+.section-title{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:#8b949e;margin-bottom:8px}
+
+/* Route editor */
+#route-controls{display:flex;gap:6px;flex-wrap:wrap}
+.btn{border:none;border-radius:6px;padding:5px 10px;font-size:12px;cursor:pointer;font-weight:600}
+.btn-primary{background:#1f6feb;color:#fff}.btn-primary:hover{background:#388bfd}
+.btn-success{background:#238636;color:#fff}.btn-success:hover{background:#2ea043}
+.btn-danger{background:#b91c1c;color:#fff}.btn-danger:hover{background:#dc2626}
+.btn-ghost{background:#21262d;color:#c9d1d9;border:1px solid #30363d}.btn-ghost:hover{background:#30363d}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+
+#edit-hint{font-size:11px;color:#8b949e;margin-top:6px;display:none}
+
+/* Waypoint list */
+#wp-list{max-height:180px;overflow-y:auto;margin-top:6px}
+.wp-item{display:flex;align-items:center;gap:6px;padding:4px 0;border-bottom:1px solid #21262d;font-size:12px}
+.wp-num{width:20px;height:20px;border-radius:50%;background:#1f6feb;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;flex-shrink:0}
+.wp-num.reached{background:#238636}
+.wp-name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wp-radius{color:#8b949e;font-size:11px;flex-shrink:0}
+.wp-del{color:#f85149;cursor:pointer;flex-shrink:0;font-size:14px;line-height:1}
+
+/* Corridor slider */
+#corridor-row{display:flex;align-items:center;gap:8px;font-size:12px;margin-top:6px}
+#corridor-slider{flex:1;accent-color:#1f6feb}
+#corridor-val{color:#58a6ff;width:45px;text-align:right;flex-shrink:0}
+
+/* Agents */
+#agent-list{max-height:140px;overflow-y:auto}
+.agent-item{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid #21262d;font-size:12px}
+.agent-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+.agent-dot.on-route{background:#3fb950}
+.agent-dot.deviated{background:#f0883e}
+.agent-dot.alert{background:#f85149;animation:pulse .8s infinite}
+.agent-dot.offline{background:#8b949e}
+.agent-info{flex:1}
+.agent-name{font-weight:600}
+.agent-status{color:#8b949e;font-size:10px}
+.agent-src{font-size:10px;color:#58a6ff;margin-left:auto}
+
+/* Alerts */
+#alert-list{max-height:220px;overflow-y:auto}
+.alert-item{padding:6px 8px;border-radius:6px;margin-bottom:4px;font-size:12px;display:flex;gap:8px;align-items:flex-start;cursor:pointer}
+.alert-item.manual{background:#3d1a1a;border-left:3px solid #f85149}
+.alert-item.deviation{background:#3d2b0d;border-left:3px solid #f0883e}
+.alert-item.inactivity{background:#1a2d3d;border-left:3px solid #58a6ff}
+.alert-item.waypoint{background:#1a3d1e;border-left:3px solid #3fb950}
+.alert-item.acked{opacity:.4}
+.alert-body{flex:1}
+.alert-msg{font-weight:600}
+.alert-meta{color:#8b949e;font-size:10px;margin-top:2px}
+.alert-ack{color:#8b949e;font-size:16px;line-height:1;flex-shrink:0;margin-top:-1px}
+.alert-ack:hover{color:#3fb950}
+
+/* Modals */
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;z-index:9999}
+.modal{background:#161b22;border:1px solid #30363d;border-radius:10px;padding:20px;min-width:320px;max-width:420px}
+.modal h3{font-size:14px;font-weight:700;margin-bottom:14px;color:#e6edf3}
+.form-row{margin-bottom:10px}
+.form-row label{display:block;font-size:11px;color:#8b949e;margin-bottom:4px}
+.form-row input{width:100%;background:#21262d;border:1px solid #30363d;color:#c9d1d9;padding:7px 10px;border-radius:6px;font-size:13px}
+.form-row input:focus{outline:none;border-color:#58a6ff}
+.modal-btns{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
+
+/* Map agent icons */
+.agent-icon{display:flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;border:2px solid rgba(255,255,255,.6);font-size:14px;line-height:1;transition:background .3s}
+.agent-icon.on-route{background:#3fb950}
+.agent-icon.deviated{background:#f0883e}
+.agent-icon.alert{background:#f85149;animation:pulse .8s infinite}
+.agent-icon.offline{background:#8b949e}
+.agent-icon.jammed{background:#f0883e;box-shadow:0 0 12px #f0883e;animation:pulse 1.2s infinite}
+.agent-dot.jammed{background:#f0883e;box-shadow:0 0 6px #f0883e;animation:pulse 1.2s infinite}
+
+.wp-marker{width:24px;height:24px;border-radius:50%;background:#1f6feb;border:2px solid #fff;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#fff}
+.wp-marker.reached{background:#238636}
+.wp-marker.edit{background:#e3b341;cursor:move}
+
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.5}}
+
+::-webkit-scrollbar{width:4px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:#30363d;border-radius:2px}
+</style>
+</head>
+<body>
+
+<div id="hdr">
+  <h1>FIELD <span>MONITOR</span></h1>
+  <div class="sep"></div>
+  <select id="mission-sel"><option value="">— select mission —</option></select>
+  <button class="btn btn-primary" id="btn-new-mission">+ New Mission</button>
+  <div id="ws-status"><div class="dot" id="ws-dot"></div><span id="ws-label">Connecting…</span></div>
+</div>
+
+<div id="body">
+  <div id="sidebar">
+
+    <!-- Route editor -->
+    <div class="section">
+      <div class="section-title">Route Editor</div>
+      <div id="route-controls">
+        <button class="btn btn-ghost" id="btn-edit" disabled>✏ Edit Route</button>
+        <button class="btn btn-success" id="btn-save" disabled style="display:none">💾 Save</button>
+        <button class="btn btn-ghost"  id="btn-cancel" style="display:none">✕ Cancel</button>
+        <button class="btn btn-danger" id="btn-clear" style="display:none">🗑 Clear</button>
+      </div>
+      <div id="edit-hint">Click map to add waypoints. Drag to reorder. Click waypoint to rename.</div>
+      <div id="corridor-row" style="display:none">
+        <span>Corridor</span>
+        <input type="range" id="corridor-slider" min="20" max="500" step="10" value="100">
+        <span id="corridor-val">100 m</span>
+      </div>
+      <div id="wp-list"></div>
+    </div>
+
+    <!-- Agents -->
+    <div class="section">
+      <div class="section-title">Agents</div>
+      <div id="agent-list"><div style="color:#8b949e;font-size:12px">No agents online</div></div>
+    </div>
+
+    <!-- Alerts -->
+    <div class="section" style="flex:1;overflow:hidden;display:flex;flex-direction:column">
+      <div class="section-title" style="display:flex;justify-content:space-between;align-items:center">
+        <span>Alerts</span>
+        <span id="unack-badge" style="background:#f85149;color:#fff;border-radius:10px;padding:1px 7px;font-size:10px;display:none"></span>
+      </div>
+      <div id="alert-list" style="flex:1;overflow-y:auto"></div>
+    </div>
+
+  </div>
+  <div id="map"></div>
+</div>
+
+<!-- New Mission Modal -->
+<div class="modal-bg" id="modal-mission" style="display:none">
+  <div class="modal">
+    <h3>New Mission</h3>
+    <div class="form-row"><label>Name</label><input id="m-name" placeholder="e.g. Alpha Sweep"></div>
+    <div class="form-row"><label>Code (agents use this to join)</label><input id="m-code" placeholder="e.g. ALPHA-1" style="text-transform:uppercase"></div>
+    <div class="modal-btns">
+      <button class="btn btn-ghost" onclick="closeModal('modal-mission')">Cancel</button>
+      <button class="btn btn-primary" onclick="App.createMission()">Create</button>
+    </div>
+  </div>
+</div>
+
+<!-- Waypoint Edit Modal -->
+<div class="modal-bg" id="modal-wp" style="display:none">
+  <div class="modal">
+    <h3>Edit Waypoint</h3>
+    <div class="form-row"><label>Name</label><input id="wp-name-input" placeholder="e.g. Checkpoint Alpha"></div>
+    <div class="form-row"><label>Arrival radius (metres)</label><input id="wp-radius-input" type="number" min="5" max="500" value="30"></div>
+    <div class="modal-btns">
+      <button class="btn btn-danger" onclick="App.deleteWaypointFromModal()">Delete</button>
+      <button class="btn btn-ghost" onclick="closeModal('modal-wp')">Cancel</button>
+      <button class="btn btn-primary" onclick="App.saveWaypointModal()">Save</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// ── Utilities ──────────────────────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+function openModal(id)  { $(id).style.display = 'flex'; }
+function closeModal(id) { $(id).style.display = 'none'; }
+function fmtTime(ts) {
+  try { return new Date(ts).toLocaleTimeString(); } catch { return ts; }
+}
+
+// ── App ────────────────────────────────────────────────────────────────────
+const App = {
+  map: null,
+  ws: null,
+  missions: [],
+  active: null,       // active mission object
+  editMode: false,
+  editWaypoints: [],  // working copy during editing
+  editMarkers: [],
+  editPolyline: null,
+  editWpIndex: null,  // for modal
+
+  routeLayer: null,
+  corridorLayer: null,
+  wpMarkers: [],
+
+  agents: {},   // agent_id -> {marker, trail, trailPoints, status}
+  alerts: [],
+  agentStatus: {}, // agent_id -> 'on-route'|'deviated'|'alert'|'offline'
+
+  // ── Init ──
+  async init() {
+    this.initMap();
+    await this.loadMissions();
+    this.connectWS();
+    this.startOfflineTimer();
+    $('btn-new-mission').onclick = () => openModal('modal-mission');
+    $('mission-sel').onchange = e => this.selectMission(e.target.value);
+    $('btn-edit').onclick   = () => this.startEdit();
+    $('btn-save').onclick   = () => this.saveRoute();
+    $('btn-cancel').onclick = () => this.cancelEdit();
+    $('btn-clear').onclick  = () => this.clearEdit();
+    $('corridor-slider').oninput = e => {
+      $('corridor-val').textContent = e.target.value + ' m';
+    };
+    $('m-code').addEventListener('input', e => {
+      e.target.value = e.target.value.toUpperCase();
+    });
+  },
+
+  // ── Map init ──
+  initMap() {
+    this.map = L.map('map', { zoomControl: true, attributionControl: true });
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+      attribution: '&copy; <a href="https://openstreetmap.org">OpenStreetMap</a> &copy; <a href="https://carto.com">CARTO</a>',
+      subdomains: 'abcd', maxZoom: 20,
+    }).addTo(this.map);
+    this.map.setView([45.75, 21.23], 13); // Timișoara default
+    this.map.on('click', e => this.onMapClick(e));
+  },
+
+  // ── WebSocket ──
+  connectWS() {
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    const url = `${proto}://${location.host}/ws/manager`;
+    this.ws = new WebSocket(url);
+    this.ws.onopen = () => {
+      $('ws-dot').className = 'dot live';
+      $('ws-label').textContent = 'Live';
+    };
+    this.ws.onclose = () => {
+      $('ws-dot').className = 'dot';
+      $('ws-label').textContent = 'Reconnecting…';
+      setTimeout(() => this.connectWS(), 3000);
+    };
+    this.ws.onmessage = e => {
+      try { this.handleWS(JSON.parse(e.data)); } catch {}
+    };
+    // keep-alive ping
+    setInterval(() => {
+      if (this.ws && this.ws.readyState === 1) this.ws.send('ping');
+    }, 25000);
+  },
+
+  handleWS(msg) {
+    if (msg.type === 'position')       this.updateAgent(msg);
+    else if (msg.type === 'alert')     this.addAlert(msg);
+    else if (msg.type === 'waypoint_reached') this.onWaypointReached(msg);
+    else if (msg.type === 'route_updated' && this.active?.code === msg.mission_code)
+      this.selectMission(msg.mission_code);
+  },
+
+  // ── Missions ──
+  async loadMissions() {
+    const res = await fetch('/api/missions');
+    this.missions = await res.json();
+    const sel = $('mission-sel');
+    sel.innerHTML = '<option value="">— select mission —</option>';
+    for (const m of this.missions) {
+      const opt = document.createElement('option');
+      opt.value = m.code;
+      opt.textContent = `${m.name} [${m.code}]`;
+      sel.appendChild(opt);
+    }
+  },
+
+  async createMission() {
+    const name = $('m-name').value.trim();
+    const code = $('m-code').value.trim().toUpperCase();
+    if (!name || !code) return alert('Name and code are required');
+    const res = await fetch('/api/missions', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({name, code}),
+    });
+    if (!res.ok) { alert('Code already taken'); return; }
+    closeModal('modal-mission');
+    $('m-name').value = ''; $('m-code').value = '';
+    await this.loadMissions();
+    $('mission-sel').value = code;
+    await this.selectMission(code);
+  },
+
+  async selectMission(code) {
+    if (!code) { this.active = null; $('btn-edit').disabled = true; return; }
+    const res = await fetch(`/api/missions/${code}`);
+    if (!res.ok) return;
+    this.active = await res.json();
+    this.active.waypoints_parsed = JSON.parse(this.active.waypoints || '[]');
+    $('btn-edit').disabled = false;
+    $('corridor-slider').value = this.active.corridor_meters || 100;
+    $('corridor-val').textContent = (this.active.corridor_meters || 100) + ' m';
+    this.drawRoute(this.active.waypoints_parsed);
+    await this.loadAgents();
+    await this.loadAlerts();
+  },
+
+  // ── Route drawing (view mode) ──
+  drawRoute(wps) {
+    if (this.routeLayer)   { this.map.removeLayer(this.routeLayer); this.routeLayer = null; }
+    if (this.corridorLayer){ this.map.removeLayer(this.corridorLayer); this.corridorLayer = null; }
+    for (const m of this.wpMarkers) this.map.removeLayer(m);
+    this.wpMarkers = [];
+
+    if (!wps || wps.length === 0) return;
+
+    const latlngs = wps.map(w => [w.lat, w.lon]);
+
+    // Corridor buffer (approximate, good enough visually)
+    const corridor = this.active?.corridor_meters || 100;
+    this.corridorLayer = L.polyline(latlngs, {
+      color: '#1f6feb', weight: corridor / 5, opacity: 0.15,
+    }).addTo(this.map);
+
+    this.routeLayer = L.polyline(latlngs, {
+      color: '#58a6ff', weight: 2, dashArray: '6 4', opacity: .8,
+    }).addTo(this.map);
+
+    const reached = this.getReachedWaypoints();
+    wps.forEach((wp, i) => {
+      const isReached = reached.has(i);
+      const icon = L.divIcon({
+        html: `<div class="wp-marker${isReached ? ' reached' : ''}">${i+1}</div>`,
+        className: '', iconSize: [24,24], iconAnchor: [12,12],
+      });
+      const marker = L.marker([wp.lat, wp.lon], {icon})
+        .bindTooltip(`<b>${wp.name || 'WP' + (i+1)}</b><br>r=${wp.radius||30} m`, {direction:'top'})
+        .addTo(this.map);
+      this.wpMarkers.push(marker);
+
+      // Arrival circle
+      L.circle([wp.lat, wp.lon], {
+        radius: wp.radius || 30, color: isReached ? '#3fb950' : '#58a6ff',
+        fill: true, fillOpacity: 0.08, weight: 1,
+      }).addTo(this.map);
+    });
+
+    this.map.fitBounds(this.routeLayer.getBounds(), {padding: [30,30]});
+    this.renderWpList(wps, reached);
+  },
+
+  getReachedWaypoints() {
+    const s = new Set();
+    for (const a of Object.values(this.agents)) {
+      for (const idx of (a.reached || [])) s.add(idx);
+    }
+    return s;
+  },
+
+  renderWpList(wps, reached) {
+    const el = $('wp-list');
+    if (!wps.length) { el.innerHTML = '<div style="color:#8b949e;font-size:12px">No waypoints</div>'; return; }
+    el.innerHTML = wps.map((wp, i) => `
+      <div class="wp-item">
+        <div class="wp-num${reached.has(i) ? ' reached' : ''}">${i+1}</div>
+        <div class="wp-name">${wp.name || 'WP'+(i+1)}</div>
+        <div class="wp-radius">${wp.radius||30} m</div>
+      </div>`).join('');
+  },
+
+  // ── Route editing ──
+  startEdit() {
+    if (!this.active) return;
+    this.editMode = true;
+    this.editWaypoints = JSON.parse(JSON.stringify(this.active.waypoints_parsed || []));
+    $('btn-edit').style.display   = 'none';
+    $('btn-save').style.display   = '';
+    $('btn-save').disabled        = false;
+    $('btn-cancel').style.display = '';
+    $('btn-clear').style.display  = '';
+    $('btn-clear').disabled       = false;
+    $('edit-hint').style.display  = '';
+    $('corridor-row').style.display = '';
+    this.drawEditMarkers();
+  },
+
+  drawEditMarkers() {
+    for (const m of this.editMarkers) this.map.removeLayer(m);
+    this.editMarkers = [];
+    if (this.editPolyline) { this.map.removeLayer(this.editPolyline); this.editPolyline = null; }
+
+    // Save is allowed any time — even saving an empty route is valid (clears it)
+    $('btn-save').disabled = false;
+
+    const latlngs = this.editWaypoints.map(w => [w.lat, w.lon]);
+    if (latlngs.length >= 2) {
+      this.editPolyline = L.polyline(latlngs, {color:'#e3b341', weight:2, dashArray:'4 4'}).addTo(this.map);
+    }
+
+    this.editWaypoints.forEach((wp, i) => {
+      const icon = L.divIcon({
+        html: `<div class="wp-marker edit">${i+1}</div>`,
+        className: '', iconSize: [24,24], iconAnchor: [12,12],
+      });
+      const marker = L.marker([wp.lat, wp.lon], {icon, draggable: true})
+        .addTo(this.map);
+      marker.on('drag', e => {
+        const ll = e.target.getLatLng();
+        this.editWaypoints[i].lat = ll.lat;
+        this.editWaypoints[i].lon = ll.lng;
+        this.updateEditPolyline();
+      });
+      marker.on('click', () => this.openWaypointModal(i));
+      this.editMarkers.push(marker);
+    });
+    this.renderEditWpList();
+  },
+
+  updateEditPolyline() {
+    const lls = this.editWaypoints.map(w => [w.lat, w.lon]);
+    if (this.editPolyline) this.editPolyline.setLatLngs(lls);
+    else if (lls.length >= 2) {
+      this.editPolyline = L.polyline(lls, {color:'#e3b341', weight:2, dashArray:'4 4'}).addTo(this.map);
+    }
+  },
+
+  renderEditWpList() {
+    const el = $('wp-list');
+    if (!this.editWaypoints.length) {
+      el.innerHTML = '<div style="color:#8b949e;font-size:12px;margin-top:6px">Click on map to add waypoints</div>';
+      return;
+    }
+    el.innerHTML = this.editWaypoints.map((wp, i) => `
+      <div class="wp-item">
+        <div class="wp-num edit">${i+1}</div>
+        <div class="wp-name" style="cursor:pointer" onclick="App.openWaypointModal(${i})">${wp.name || 'WP'+(i+1)}</div>
+        <div class="wp-radius">${wp.radius||30} m</div>
+        <div class="wp-del" onclick="App.removeWaypoint(${i})">×</div>
+      </div>`).join('');
+  },
+
+  onMapClick(e) {
+    if (!this.editMode) return;
+    this.editWaypoints.push({ lat: e.latlng.lat, lon: e.latlng.lng, name: '', radius: 30 });
+    this.drawEditMarkers();
+  },
+
+  removeWaypoint(i) {
+    this.editWaypoints.splice(i, 1);
+    this.drawEditMarkers();
+  },
+
+  openWaypointModal(i) {
+    this.editWpIndex = i;
+    const wp = this.editWaypoints[i];
+    $('wp-name-input').value   = wp.name || '';
+    $('wp-radius-input').value = wp.radius || 30;
+    openModal('modal-wp');
+  },
+
+  saveWaypointModal() {
+    if (this.editWpIndex == null) return;
+    this.editWaypoints[this.editWpIndex].name   = $('wp-name-input').value.trim();
+    this.editWaypoints[this.editWpIndex].radius = parseFloat($('wp-radius-input').value) || 30;
+    closeModal('modal-wp');
+    this.drawEditMarkers();
+    this.editWpIndex = null;
+  },
+
+  deleteWaypointFromModal() {
+    if (this.editWpIndex == null) return;
+    this.removeWaypoint(this.editWpIndex);
+    closeModal('modal-wp');
+    this.editWpIndex = null;
+  },
+
+  clearEdit() {
+    this.editWaypoints = [];
+    this.drawEditMarkers();
+  },
+
+  async saveRoute() {
+    if (!this.active) return;
+    const corridor = parseFloat($('corridor-slider').value) || 100;
+    const res = await fetch(`/api/missions/${this.active.code}/route`, {
+      method: 'PUT',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ waypoints: this.editWaypoints, corridor_meters: corridor }),
+    });
+    if (!res.ok) { alert('Save failed'); return; }
+    this.cancelEdit();
+    await this.selectMission(this.active.code);
+  },
+
+  cancelEdit() {
+    this.editMode = false;
+    for (const m of this.editMarkers) this.map.removeLayer(m);
+    this.editMarkers = [];
+    if (this.editPolyline) { this.map.removeLayer(this.editPolyline); this.editPolyline = null; }
+    $('btn-edit').style.display   = '';
+    $('btn-save').style.display   = 'none';
+    $('btn-cancel').style.display = 'none';
+    $('btn-clear').style.display  = 'none';
+    $('edit-hint').style.display  = 'none';
+    $('corridor-row').style.display = 'none';
+    if (this.active) this.drawRoute(this.active.waypoints_parsed || []);
+  },
+
+  // ── Agents ──
+  async loadAgents() {
+    if (!this.active) return;
+    const res = await fetch(`/api/missions/${this.active.code}/agents`);
+    const positions = await res.json();
+    for (const p of positions) this.updateAgent(p);
+  },
+
+  updateAgent(msg) {
+    const id = msg.agent_id;
+    const latlng = [msg.lat, msg.lon];
+
+    if (!this.agents[id]) {
+      this.agents[id] = { trailPoints: [], trail: null, reached: new Set(), lastSeen: null };
+    }
+    const a = this.agents[id];
+    a.lastSeen = Date.now();
+    a.name = msg.agent_name || id;
+    a.source = msg.source || 'gps';
+    a.accuracy = msg.accuracy || 0;
+
+    // Trail
+    a.trailPoints.push(latlng);
+    if (a.trailPoints.length > 60) a.trailPoints.shift();
+    if (a.trail) { a.trail.setLatLngs(a.trailPoints); }
+    else { a.trail = L.polyline(a.trailPoints, {color:'#58a6ff', weight:1, opacity:.5}).addTo(this.map); }
+
+    // Determine status — non-GPS sources show as 'jammed' state on the map
+    // (orange + pulse) so the commander immediately sees GPS is lost.
+    let status = this.agentStatus[id] || 'on-route';
+    const isFallback = ['pdr', 'inertial', 'wifi', 'cell', 'ip'].includes(msg.source);
+    if (isFallback && status !== 'alert') status = 'jammed';
+
+    // Marker
+    const icon = L.divIcon({
+      html: `<div class="agent-icon ${status}" style="transform:rotate(${msg.heading||0}deg)">▲</div>`,
+      className: '', iconSize: [28,28], iconAnchor: [14,14],
+    });
+    if (a.marker) {
+      a.marker.setLatLng(latlng).setIcon(icon);
+    } else {
+      a.marker = L.marker(latlng, {icon})
+        .bindTooltip(`<b>${msg.agent_name}</b><br>${msg.source||'gps'}<br>${fmtTime(msg.timestamp)}`, {direction:'top'})
+        .addTo(this.map);
+    }
+    a.marker.getTooltip()?.setContent(
+      `<b>${msg.agent_name}</b><br>${(msg.source||'gps').toUpperCase()} · ±${Math.round(msg.accuracy||0)}m · ${fmtTime(msg.timestamp)}`
+    );
+
+    // Uncertainty ring (1-σ) — green when GPS, source-coloured otherwise
+    const uncertainty = Math.min(Math.max(msg.accuracy || 0, 2), 500);
+    const ringColor =
+      msg.source === 'gps'  ? '#3fb950' :   // green
+      msg.source === 'wifi' ? '#58a6ff' :   // blue
+      msg.source === 'cell' ? '#a371f7' :   // purple
+      msg.source === 'ip'   ? '#e3b341' :   // yellow
+                              '#f0883e';     // orange (pdr/inertial)
+    if (a.ring) {
+      a.ring.setLatLng(latlng).setRadius(uncertainty).setStyle({color: ringColor, fillColor: ringColor});
+    } else {
+      a.ring = L.circle(latlng, {
+        radius: uncertainty,
+        color: ringColor,
+        fillColor: ringColor,
+        fillOpacity: 0.08,
+        weight: 1.2,
+      }).addTo(this.map);
+    }
+
+    this.renderAgentList();
+  },
+
+  renderAgentList() {
+    const el = $('agent-list');
+    const ids = Object.keys(this.agents);
+    if (!ids.length) { el.innerHTML = '<div style="color:#8b949e;font-size:12px">No agents online</div>'; return; }
+    el.innerHTML = ids.map(id => {
+      const a = this.agents[id];
+      const status = this.agentStatus[id] || 'on-route';
+      const offline = a.lastSeen && (Date.now() - a.lastSeen) > 5 * 60 * 1000;
+      const realStatus = offline ? 'offline' : status;
+      const src = (a.source || 'gps').toUpperCase();
+      const accTxt = a.accuracy > 0 ? ` ±${Math.round(a.accuracy)}m` : '';
+      return `<div class="agent-item" onclick="App.focusAgent('${id}')" style="cursor:pointer">
+        <div class="agent-dot ${realStatus}"></div>
+        <div class="agent-info">
+          <div class="agent-name">${a.name || id}</div>
+          <div class="agent-status">${realStatus.replace('-',' ').toUpperCase()}${accTxt}</div>
+        </div>
+        <div class="agent-src">${src}</div>
+      </div>`;
+    }).join('');
+  },
+
+  focusAgent(id) {
+    const a = this.agents[id];
+    if (a && a.marker) this.map.setView(a.marker.getLatLng(), 17);
+  },
+
+  onWaypointReached(msg) {
+    if (!this.agents[msg.agent_id]) this.agents[msg.agent_id] = {trailPoints:[], trail:null, reached:new Set()};
+    this.agents[msg.agent_id].reached.add(msg.waypoint_index);
+    if (this.active?.code === msg.mission_code)
+      this.drawRoute(this.active.waypoints_parsed || []);
+  },
+
+  // ── Offline timer ──
+  startOfflineTimer() {
+    setInterval(() => {
+      const now = Date.now();
+      for (const [id, a] of Object.entries(this.agents)) {
+        if (a.lastSeen && (now - a.lastSeen) > 5 * 60 * 1000) {
+          if (this.agentStatus[id] !== 'offline') {
+            this.agentStatus[id] = 'offline';
+            this.renderAgentList();
+          }
+        }
+      }
+    }, 30000);
+  },
+
+  // ── Alerts ──
+  async loadAlerts() {
+    if (!this.active) return;
+    const res = await fetch(`/api/alerts?mission_code=${this.active.code}`);
+    const alerts = await res.json();
+    this.alerts = alerts;
+    this.renderAlerts();
+  },
+
+  addAlert(msg) {
+    // Update agent status based on alert type
+    if (msg.alert_type === 'deviation')  this.agentStatus[msg.agent_id] = 'deviated';
+    if (msg.alert_type === 'manual')     this.agentStatus[msg.agent_id] = 'alert';
+
+    this.alerts.unshift(msg);
+    if (this.alerts.length > 100) this.alerts.pop();
+    this.renderAlerts();
+
+    // Focus map on alert location
+    if (msg.lat && msg.lon && (msg.alert_type === 'manual' || msg.alert_type === 'deviation')) {
+      this.map.panTo([msg.lat, msg.lon]);
+    }
+
+    // Audio beep for manual/deviation alerts
+    if (msg.alert_type === 'manual' || msg.alert_type === 'deviation') {
+      this.beep(msg.alert_type === 'manual' ? 880 : 440);
+    }
+  },
+
+  renderAlerts() {
+    const el = $('alert-list');
+    const unack = this.alerts.filter(a => !a.acknowledged).length;
+    $('unack-badge').style.display = unack ? '' : 'none';
+    $('unack-badge').textContent = unack;
+
+    if (!this.alerts.length) { el.innerHTML = '<div style="color:#8b949e;font-size:12px">No alerts</div>'; return; }
+    el.innerHTML = this.alerts.map(a => `
+      <div class="alert-item ${a.alert_type}${a.acknowledged ? ' acked' : ''}" onclick="App.focusAlert(${a.lat},${a.lon})">
+        <div class="alert-body">
+          <div class="alert-msg">${a.message}</div>
+          <div class="alert-meta">${a.agent_name} · ${fmtTime(a.timestamp)}</div>
+        </div>
+        ${!a.acknowledged ? `<div class="alert-ack" title="Acknowledge" onclick="event.stopPropagation();App.ackAlert(${a.id},this)">✓</div>` : ''}
+      </div>`).join('');
+  },
+
+  async ackAlert(id, el) {
+    await fetch(`/api/alerts/${id}/acknowledge`, {method:'POST'});
+    const a = this.alerts.find(x => x.id === id);
+    if (a) { a.acknowledged = true; this.renderAlerts(); }
+  },
+
+  focusAlert(lat, lon) {
+    if (lat && lon) this.map.panTo([lat, lon]);
+  },
+
+  beep(freq) {
+    try {
+      const ctx = new AudioContext();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.3, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.6);
+      osc.start(); osc.stop(ctx.currentTime + 0.6);
+    } catch {}
+  },
+};
+
+App.init();
+</script>
+</body>
+</html>

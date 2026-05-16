@@ -1,0 +1,59 @@
+name: field_monitor
+description: Field team monitoring — NATO HackTM
+
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # Maps
+  flutter_map: ^6.1.0
+  latlong2: ^0.9.0
+
+  # Location
+  geolocator: ^12.0.0
+
+  # Sensors (accelerometer, gyroscope, magnetometer)
+  sensors_plus: ^4.0.2
+
+  # Step detection (hardware pedometer — runs on DSP co-processor, very low battery)
+  pedometer: ^4.0.2
+
+  # WiFi scanning for backup positioning when GPS is jammed
+  wifi_scan: ^0.4.1+1
+
+  # Local storage
+  sqflite: ^2.3.3+1
+  path: ^1.9.0
+  shared_preferences: ^2.3.1
+
+  # Networking
+  http: ^1.2.1
+  web_socket_channel: ^3.0.1
+  connectivity_plus: ^6.0.5
+
+  # Background foreground service (keeps location alive when screen off)
+  flutter_foreground_task: ^8.0.2
+
+  # Permissions
+  permission_handler: ^11.3.1
+
+  # State
+  provider: ^6.1.2
+
+  # Utils
+  uuid: ^4.4.2
+  intl: ^0.19.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.0
+
+flutter:
+  uses-material-design: true
